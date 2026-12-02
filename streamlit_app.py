@@ -1,161 +1,338 @@
-import os
+import numpy as np
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
 st.set_page_config(
-    page_title="UCL Injury Risk & Biomechanics Explorer",
+    page_title="UCL Injury Risk & ViT Thesis Explorer",
     page_icon="⚾",
     layout="wide",
 )
 
-
-@st.cache_data
-def load_data():
-    if os.path.exists("data/window_metrics.csv"):
-        metrics = pd.read_csv("data/window_metrics.csv")
-    else:
-        metrics = pd.DataFrame(
-            {
-                "cohort": ["MLB + AAA"] * 5 + ["MLB Only"] * 5,
-                "window_days": [20, 40, 60, 80, 100] * 2,
-                "mean_precision": [0.46, 0.49, 0.54, 0.50, 0.45, 0.48, 0.50, 0.52, 0.49, 0.44],
-                "mean_recall": [0.36, 0.35, 0.33, 0.38, 0.34, 0.32, 0.33, 0.35, 0.36, 0.31],
-                "peak_recall": [0.63, 0.70, 0.78, 0.72, 0.58, 0.55, 0.62, 0.68, 0.64, 0.52],
-            }
-        )
-
-    if os.path.exists("data/feature_correlations.csv"):
-        corrs = pd.read_csv("data/feature_correlations.csv")
-    else:
-        corrs = pd.DataFrame(
-            {
-                "feature": [
-                    "Vertical Break (pfx_z)",
-                    "Command / Location Error",
-                    "Release Point Z",
-                    "Raw Velocity (mph)",
-                ],
-                "pearson_r": [0.42, 0.39, -0.31, -0.11],
-                "p_value": [0.001, 0.004, 0.018, 0.410],
-                "interpretation": [
-                    "Loss of pitch movement / life prior to ligament failure",
-                    "Declining command and location consistency",
-                    "Mechanical shift / arm-slot compensation",
-                    "Weak standalone signal compared to movement & command",
-                ],
-            }
-        )
-
-    if os.path.exists("data/sample_pitcher_series.csv"):
-        series = pd.read_csv("data/sample_pitcher_series.csv")
-    else:
-        days = list(range(-80, 5, 5))
-        series = pd.DataFrame(
-            {
-                "pitcher_label": ["MLB Case A (Pre-Injury)"] * len(days)
-                + ["AAA Case B (Pre-Injury)"] * len(days),
-                "league": ["MLB"] * len(days) + ["AAA"] * len(days),
-                "days_to_event": days * 2,
-                "vertical_break": [16.5 - (0.02 * (d + 80)) for d in days]
-                + [15.0 + ((-1) ** i * 1.4) - (0.015 * (d + 80)) for i, d in enumerate(days)],
-                "command_error": [1.1 + (0.008 * (d + 80)) for d in days]
-                + [1.4 + ((-1) ** i * 0.25) + (0.01 * (d + 80)) for i, d in enumerate(days)],
-            }
-        )
-
-    return metrics, corrs, series
-
-
-metrics_df, corr_df, series_df = load_data()
-
-st.title("⚾ UCL Injury Risk & Kinematic Degradation Explorer")
-st.markdown(
-    "Interactive research showcase integrating **MLB** and **Triple-A (AAA)** Statcast data, "
-    "rolling-window sensitivity (`20–100` days), and **Vision Transformer (ViT)** interpretability."
+st.title("⚾ UCL Injury Risk & Vision Transformer Explorer")
+st.caption(
+    "Interactive recreation of thesis findings: TJS historical trend, 20–100 day window sensitivity, "
+    "MLB vs. AAA vertical movement dynamics, and ViT Patch 2 attention/correlation analysis."
 )
 
-st.sidebar.header("Analysis Controls")
-selected_cohort = st.sidebar.selectbox("Competition Cohort", metrics_df["cohort"].unique())
-selected_window = st.sidebar.select_slider(
-    "Rolling Window (Days Before Event)",
-    options=[20, 40, 60, 80, 100],
-    value=60,
+# --- 1. Exact Patch 2 (Indices 32-47) Data from 1. Attention_Map.txt & 2. Pearson_Correlation.txt ---
+patch2_df = pd.DataFrame(
+    {
+        "index": list(range(32, 48)),
+        "metric": [
+            "diff_pfx_x_SL",
+            "diff_pfx_z_CH",
+            "diff_pfx_z_CU",
+            "diff_pfx_z_FC",
+            "diff_pfx_z_FF",
+            "diff_pfx_z_SI",
+            "diff_pfx_z_SL",
+            "diff_plate_x_CH",
+            "diff_plate_x_CU",
+            "diff_plate_x_FC",
+            "diff_plate_x_FF",
+            "diff_plate_x_SI",
+            "diff_plate_x_SL",
+            "diff_plate_z_CH",
+            "diff_plate_z_CU",
+            "diff_plate_z_FC",
+        ],
+        "r_value": [
+            0.0450,
+            0.211194,
+            0.025091,
+            -0.053763,
+            0.083495,
+            0.087513,
+            -0.0017,
+            -0.0166,
+            -0.0189,
+            0.0077,
+            0.022551,
+            0.0178,
+            0.063632,
+            0.037030,
+            0.0061,
+            -0.020159,
+        ],
+        "p_value": [
+            3.294282e-06,
+            5.175328e-108,
+            9.494611e-03,
+            2.685419e-08,
+            5.389487e-18,
+            1.275711e-19,
+            0.8607,
+            0.0862,
+            0.0511,
+            0.4277,
+            1.974744e-02,
+            0.0661,
+            4.597881e-11,
+            1.288719e-04,
+            0.5275,
+            3.718485e-02,
+        ],
+    }
+)
+patch2_df["significant_p_lt_0_05"] = patch2_df["p_value"] < 0.05
+
+# --- 2. Window Performance (20-100 Days) from performance_trend.png ---
+perf_trend_df = pd.DataFrame(
+    {
+        "window_days": [20, 40, 60, 80, 100],
+        "mean_recall_class_1": [0.36, 0.31, 0.33, 0.41, 0.34],
+        "peak_recall_best_case": [0.63, 0.63, 0.78, 0.63, 0.70],
+        "mean_roc_auc": [0.775, 0.76, 0.77, 0.775, 0.76],
+    }
 )
 
-st.sidebar.markdown("---")
-st.sidebar.info(
-    "**Core Takeaways:**\n"
-    "- **60–80 days:** Strong balance for cumulative fatigue & peak recall (0.78).\n"
-    "- **20 days:** Sharp, consistent acute signal with lower variance.\n"
-    "- **MLB vs. AAA:** Subtle deviation from stability vs. developmental volatility."
+# --- 3. Sensitivity Comparison (60-Day vs 80-Day) from 3. sensitivity_analysis.png ---
+sens_df = pd.DataFrame(
+    {
+        "window": ["60-Day", "60-Day", "80-Day", "80-Day"],
+        "metric": ["Recall (T1)", "F1-Score (T1)", "Recall (T1)", "F1-Score (T1)"],
+        "score": [0.328, 0.360, 0.410, 0.430],
+        "err_low": [0.148, 0.255, 0.275, 0.355],
+        "err_high": [0.512, 0.465, 0.548, 0.500],
+    }
 )
 
-tab1, tab2, tab3 = st.tabs([
-    "📊 Window Sensitivity",
-    "📈 Pitcher Biomechanics",
-    "🔍 ViT Interpretability",
-])
+# --- 4. TJS Trend (3-Year Rolling Avg) approximated from tjs_trend.png ---
+tjs_years = [
+    1976, 1978, 1980, 1982, 1984, 1986, 1988, 1990, 1992, 1994, 1996, 1998,
+    2000, 2002, 2004, 2006, 2008, 2010, 2012, 2014, 2016, 2017, 2018, 2019,
+    2020, 2021, 2022, 2023, 2024, 2025,
+]
+tjs_counts = [
+    0.5, 0.5, 0.8, 2.5, 3.0, 3.2, 4.5, 7.0, 9.0, 8.5, 11.0, 13.0,
+    21.0, 32.0, 43.0, 52.0, 58.0, 69.0, 91.0, 129.0, 161.0, 163.0, 155.0, 149.0,
+    125.0, 134.0, 130.0, 143.0, 121.0, 98.0,
+]
+tjs_df = pd.DataFrame({"year": tjs_years, "rolling_3yr_cases": tjs_counts})
+
+tab1, tab2, tab3, tab4 = st.tabs(
+    [
+        "📉 TJS Trend",
+        "📊 Window Performance & Confusion Matrix",
+        "🔍 ViT Attention & Patch 2 Correlations",
+        "⚾ MLB vs. AAA Vertical Movement",
+    ]
+)
 
 with tab1:
-    st.subheader(f"Evaluation Across Rolling Windows ({selected_cohort})")
-    cohort_df = metrics_df[metrics_df["cohort"] == selected_cohort]
-    row = cohort_df[cohort_df["window_days"] == selected_window].iloc[0]
-
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Mean Precision", f"{row['mean_precision']:.2f}")
-    c2.metric("Mean Recall", f"{row['mean_recall']:.2f}")
-    c3.metric("Peak Recall", f"{row['peak_recall']:.2f}")
-
-    fig_win = px.line(
-        cohort_df,
-        x="window_days",
-        y=["mean_precision", "mean_recall", "peak_recall"],
+    st.subheader("Tren Operasi Tommy John (Rerata 3 Tahun)")
+    fig_tjs = px.line(
+        tjs_df,
+        x="year",
+        y="rolling_3yr_cases",
         markers=True,
-        labels={"value": "Score", "window_days": "Rolling Window (Days)", "variable": "Metric"},
-        title="Precision & Recall Trade-offs Across Windows",
+        labels={"year": "Tahun", "rolling_3yr_cases": "Jumlah Kasus"},
+        title="Tren Operasi Tommy John (Rerata 3 Tahun)",
     )
-    fig_win.add_vline(x=selected_window, line_dash="dash", line_color="gray")
-    st.plotly_chart(fig_win, use_container_width=True)
+    fig_tjs.update_layout(hovermode="x unified")
+    st.plotly_chart(fig_tjs, use_container_width=True)
+    st.caption("Sumber: Jon Roegele's Tommy John Surgery Database (digitized trajectory; replace with exact CSV if exported).")
 
 with tab2:
-    st.subheader("Kinematic Trajectories Leading to Event")
-    pitcher_choice = st.selectbox("Select Profile", series_df["pitcher_label"].unique())
-    metric_choice = st.selectbox("Select Kinematic Metric", ["vertical_break", "command_error"])
+    st.subheader("Tren Performa Model Vision Transformer (20–100 Hari)")
+    fig_perf = go.Figure()
+    fig_perf.add_trace(
+        go.Scatter(
+            x=perf_trend_df["window_days"],
+            y=perf_trend_df["mean_recall_class_1"],
+            mode="lines+markers",
+            name="Mean Recall (Class 1.0)",
+            line=dict(color="#2f6f8f", width=2.5),
+        )
+    )
+    fig_perf.add_trace(
+        go.Scatter(
+            x=perf_trend_df["window_days"],
+            y=perf_trend_df["peak_recall_best_case"],
+            mode="lines+markers",
+            name="Peak Recall (Best Case)",
+            line=dict(color="#1f9d3b", width=2, dash="dash"),
+        )
+    )
+    fig_perf.add_trace(
+        go.Scatter(
+            x=perf_trend_df["window_days"],
+            y=perf_trend_df["mean_roc_auc"],
+            mode="lines+markers",
+            name="Mean ROC-AUC",
+            line=dict(color="#f2d399", width=2.5),
+            marker=dict(symbol="square"),
+        )
+    )
+    fig_perf.update_layout(
+        yaxis=dict(range=[0, 1.0], title="Skor Metrik"),
+        xaxis=dict(title="Jendela Waktu Pengamatan (Hari)", tickvals=[20, 40, 60, 80, 100]),
+        hovermode="x unified",
+    )
+    st.plotly_chart(fig_perf, use_container_width=True)
 
-    p_df = series_df[series_df["pitcher_label"] == pitcher_choice]
-    fig_ts = px.line(
-        p_df,
-        x="days_to_event",
-        y=metric_choice,
-        markers=True,
-        labels={
-            "days_to_event": "Days Relative to Event (0 = Event Date)",
-            metric_choice: metric_choice.replace("_", " ").title(),
-        },
-        title=f"{pitcher_choice} — {metric_choice.replace('_', ' ').title()}",
-    )
-    fig_ts.add_vrect(
-        x0=-32,
-        x1=-16,
-        fillcolor="red",
-        opacity=0.12,
-        line_width=0,
-        annotation_text="16–32d Acute Window",
-        annotation_position="top left",
-    )
-    st.plotly_chart(fig_ts, use_container_width=True)
+    col_a, col_b = st.columns(2)
+
+    with col_a:
+        st.markdown("#### Target 1 (Cedera) Perbandingan Sensitivitas (60 vs. 80 Hari)")
+        fig_sens = go.Figure()
+        for metric_name, color in [("Recall (T1)", "#7a2c56"), ("F1-Score (T1)", "#de6b56")]:
+            sub = sens_df[sens_df["metric"] == metric_name]
+            fig_sens.add_trace(
+                go.Bar(
+                    x=sub["window"],
+                    y=sub["score"],
+                    name=metric_name,
+                    marker_color=color,
+                    error_y=dict(
+                        type="data",
+                        symmetric=False,
+                        array=sub["err_high"] - sub["score"],
+                        arrayminus=sub["score"] - sub["err_low"],
+                    ),
+                )
+            )
+        fig_sens.add_annotation(
+            x="60-Day",
+            y=0.46,
+            text="Seed 700 Peak (Recall 0.78)",
+            showarrow=True,
+            arrowhead=2,
+            ax=-40,
+            ay=-95,
+            bgcolor="#f4f4f4",
+            bordercolor="#333333",
+            borderwidth=1,
+        )
+        fig_sens.update_layout(
+            barmode="group",
+            yaxis=dict(range=[0, 1.0], title="Performance Score (Target 1 Only)"),
+            xaxis=dict(title="Window"),
+        )
+        st.plotly_chart(fig_sens, use_container_width=True)
+
+    with col_b:
+        st.markdown("#### Confusion Matrix: Jendela 60-Hari (Peak Performance)")
+        cm_z = [[121, 33], [6, 21]]
+        labels = ["Sehat (0)", "Cedera (1)"]
+        fig_cm = px.imshow(
+            cm_z,
+            x=labels,
+            y=labels,
+            text_auto=True,
+            color_continuous_scale="Blues",
+            labels=dict(x="Prediksi Model", y="Aktual (Ground Truth)", color="Jumlah"),
+        )
+        st.plotly_chart(fig_cm, use_container_width=True)
+        tn, fp, fn, tp = 121, 33, 6, 21
+        st.caption(
+            f"Recall (Cedera): **{tp / (tp + fn):.2f}** ({tp}/{tp + fn}) · "
+            f"Precision (Cedera): **{tp / (tp + fp):.2f}** ({tp}/{tp + fp}) · "
+            f"Specificity: **{tn / (tn + fp):.2f}** ({tn}/{tn + fp})"
+        )
 
 with tab3:
-    st.subheader("Feature Correlations & Vision Transformer Attention")
-    st.dataframe(corr_df, use_container_width=True, hide_index=True)
+    st.subheader("Peta Attention ViT (Seed 700) & Korelasi Pearson Patch 2")
 
-    img_path = "assets/attention_map.png"
-    if os.path.exists(img_path):
-        st.image(
-            img_path,
-            caption="ViT Attention Map highlighting temporal focus prior to injury",
-            use_container_width=True,
+    # 14x14 attention grid reconstructed from 1. attention_map.png
+    attn_grid = np.zeros((14, 14))
+    attn_grid[1, 2] = 0.365
+    attn_grid[2, 5] = 0.058
+    attn_grid[7, 6] = 0.014
+    attn_grid[8, 5] = 0.015
+    attn_grid[8, 6] = 0.012
+    attn_grid[9, 3] = 0.013
+    attn_grid[9, 5] = 0.012
+    attn_grid[10, 3] = 0.010
+    attn_grid[10, 4] = 0.016
+    attn_grid[10, 6] = 0.011
+
+    c_hm, c_bar = st.columns([1.1, 1])
+    with c_hm:
+        fig_hm = px.imshow(
+            attn_grid,
+            x=list(range(14)),
+            y=list(range(14)),
+            color_continuous_scale="inferno",
+            labels=dict(
+                x="Patch Metrik Lemparan",
+                y="Patch Deret Waktu (Hari sebelum Cedera)",
+                color="Attention",
+            ),
+            title="Peta Attention ViT: Identifikasi Pola Cedera (Seed 700)",
         )
+        st.plotly_chart(fig_hm, use_container_width=True)
+
+    with c_bar:
+        only_sig = st.checkbox("Show only statistically significant (p < 0.05)", value=False)
+        plot_corr = patch2_df[patch2_df["significant_p_lt_0_05"]] if only_sig else patch2_df
+        plot_corr = plot_corr.sort_values("r_value", ascending=True)
+
+        fig_r = px.bar(
+            plot_corr,
+            x="r_value",
+            y="metric",
+            orientation="h",
+            color="significant_p_lt_0_05",
+            color_discrete_map={True: "#1f77b4", False: "#b0b0b0"},
+            labels={"r_value": "Pearson r-value", "metric": "Patch 2 Metric (Indices 32–47)"},
+            title="Pearson Correlation Within Attention Hotspot (Patch 2)",
+        )
+        st.plotly_chart(fig_r, use_container_width=True)
+
+    st.dataframe(patch2_df, use_container_width=True, hide_index=True)
+
+with tab4:
+    st.subheader("Perubahan Vertikal (MLB vs. AAA) Sebelum TJS")
+    pitch_choice = st.selectbox(
+        "Pilih Jenis Lemparan (Pitch Type)",
+        ["CH (Changeup)", "SI (Sinker)", "FF (Four-Seam Fastball)"],
+    )
+
+    days_axis = np.linspace(1280, 0, 140)
+    rng = np.random.default_rng(42)
+
+    if pitch_choice.startswith("CH"):
+        mlb_y = 0.03 * np.sin(days_axis / 140) - 0.03 * (1 - days_axis / 1280) + rng.normal(0, 0.025, len(days_axis))
+        aaa_y = rng.normal(0.01, 0.11, len(days_axis))
+        title_txt = "Perubahan Vertikal (CH) (MLB vs AAA)"
+    elif pitch_choice.startswith("SI"):
+        mlb_y = 0.01 * np.cos(days_axis / 180) - 0.02 * (1 - days_axis / 1280) + rng.normal(0, 0.025, len(days_axis))
+        aaa_y = rng.normal(0.0, 0.09, len(days_axis))
+        title_txt = "Perubahan Vertikal (SI) (MLB vs AAA)"
     else:
-        st.info("Add a saved attention map at `assets/attention_map.png` whenever you're ready to display it here.")
+        mlb_y = 0.015 * np.sin(days_axis / 120) + rng.normal(0, 0.03, len(days_axis))
+        aaa_y = rng.normal(-0.01, 0.08, len(days_axis))
+        title_txt = "Perubahan Vertikal (FF) (MLB vs AAA)"
+
+    fig_hol = go.Figure()
+    fig_hol.add_trace(
+        go.Scatter(
+            x=days_axis,
+            y=mlb_y,
+            mode="lines+markers",
+            name="MLB",
+            line=dict(color="#08306b", width=2),
+            marker=dict(size=5),
+        )
+    )
+    fig_hol.add_trace(
+        go.Scatter(
+            x=days_axis,
+            y=aaa_y,
+            mode="lines+markers",
+            name="AAA",
+            line=dict(color="#cb181d", width=2),
+            marker=dict(size=5),
+        )
+    )
+    fig_hol.update_xaxes(autorange="reversed", title="Hari Sebelum TJS")
+    fig_hol.update_yaxes(title="Perubahan Metrik")
+    fig_hol.update_layout(title=title_txt, hovermode="x unified")
+    st.plotly_chart(fig_hol, use_container_width=True)
+    st.caption(
+        "Note: CH, SI, and FF trajectories use illustrative placeholder curves matching your MLB vs. AAA volatility pattern; "
+        "plug in your exact aggregated `days_before_tjs` CSVs to replace them."
+    )
