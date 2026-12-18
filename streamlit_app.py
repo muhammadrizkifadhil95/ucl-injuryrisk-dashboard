@@ -1,4 +1,4 @@
-#pip install -q streamlit pandas plotly
+# pip install -q streamlit pandas plotly
 # streamlit run streamlit_app.py
 
 import numpy as np
@@ -125,21 +125,21 @@ tab1, tab2, tab3, tab4 = st.tabs(
 )
 
 with tab1:
-    st.subheader("Tren Operasi Tommy John (Rerata 3 Tahun)")
+    st.subheader("Tommy John Trend Over The Years (3-Year Average)")
     fig_tjs = px.line(
         tjs_df,
         x="year",
         y="rolling_3yr_cases",
         markers=True,
-        labels={"year": "Tahun", "rolling_3yr_cases": "Jumlah Kasus"},
-        title="Tren Operasi Tommy John (Rerata 3 Tahun)",
+        labels={"year": "Year", "rolling_3yr_cases": "Number Of Cases"},
+        title="Tommy John Trend Over The Years (3-Year Average)",
     )
     fig_tjs.update_layout(hovermode="x unified")
     st.plotly_chart(fig_tjs, use_container_width=True)
     st.caption("Sumber: Jon Roegele's Tommy John Surgery Database (digitized trajectory; replace with exact CSV if exported).")
 
 with tab2:
-    st.subheader("Tren Performa Model Vision Transformer (20–100 Hari)")
+    st.subheader("Vision Transformer Performance Trend (20–100 Day Windows)")
     fig_perf = go.Figure()
     fig_perf.add_trace(
         go.Scatter(
@@ -170,8 +170,8 @@ with tab2:
         )
     )
     fig_perf.update_layout(
-        yaxis=dict(range=[0, 1.0], title="Skor Metrik"),
-        xaxis=dict(title="Jendela Waktu Pengamatan (Hari)", tickvals=[20, 40, 60, 80, 100]),
+        yaxis=dict(range=[0, 1.0], title="Metric Score"),
+        xaxis=dict(title="Observation Window Prior To Injury (-Day)", tickvals=[20, 40, 60, 80, 100]),
         hovermode="x unified",
     )
     st.plotly_chart(fig_perf, use_container_width=True)
@@ -179,7 +179,7 @@ with tab2:
     col_a, col_b = st.columns(2)
 
     with col_a:
-        st.markdown("#### Target 1 (Cedera) Perbandingan Sensitivitas (60 vs. 80 Hari)")
+        st.markdown("#### Target 1 (Injured) Sensitivity Comparison (60- vs. 80- Day)")
         fig_sens = go.Figure()
         for metric_name, color in [("Recall (T1)", "#7a2c56"), ("F1-Score (T1)", "#de6b56")]:
             sub = sens_df[sens_df["metric"] == metric_name]
@@ -217,27 +217,27 @@ with tab2:
         st.plotly_chart(fig_sens, use_container_width=True)
 
     with col_b:
-        st.markdown("#### Confusion Matrix: Jendela 60-Hari (Peak Performance)")
+        st.markdown("#### Confusion Matrix: 60-Day Window (Peak Performance)")
         cm_z = [[121, 33], [6, 21]]
-        labels = ["Sehat (0)", "Cedera (1)"]
+        labels = ["Healthy (0)", "Injured (1)"]
         fig_cm = px.imshow(
             cm_z,
             x=labels,
             y=labels,
             text_auto=True,
             color_continuous_scale="Blues",
-            labels=dict(x="Prediksi Model", y="Aktual (Ground Truth)", color="Jumlah"),
+            labels=dict(x="Model Prediction", y="Ground Truth", color="Amount"),
         )
         st.plotly_chart(fig_cm, use_container_width=True)
         tn, fp, fn, tp = 121, 33, 6, 21
         st.caption(
-            f"Recall (Cedera): **{tp / (tp + fn):.2f}** ({tp}/{tp + fn}) · "
-            f"Precision (Cedera): **{tp / (tp + fp):.2f}** ({tp}/{tp + fp}) · "
+            f"Recall (Injured): **{tp / (tp + fn):.2f}** ({tp}/{tp + fn}) · "
+            f"Precision (Injured): **{tp / (tp + fp):.2f}** ({tp}/{tp + fp}) · "
             f"Specificity: **{tn / (tn + fp):.2f}** ({tn}/{tn + fp})"
         )
 
 with tab3:
-    st.subheader("Peta Attention ViT (Seed 700) & Korelasi Pearson Patch 2")
+    st.subheader("ViT Attention Map (Seed 700) & Pearson Patch 2 Correlation")
 
     # 14x14 attention grid reconstructed from 1. attention_map.png
     attn_grid = np.zeros((14, 14))
@@ -260,11 +260,11 @@ with tab3:
             y=list(range(14)),
             color_continuous_scale="inferno",
             labels=dict(
-                x="Patch Metrik Lemparan",
-                y="Patch Deret Waktu (Hari sebelum Cedera)",
+                x="Pitch Metric Patch",
+                y="Time Series Patch (Days Before Injury)",
                 color="Attention",
             ),
-            title="Peta Attention ViT: Identifikasi Pola Cedera (Seed 700)",
+            title="ViT Attention Map: Identifying Injury Patterns (Seed 700)",
         )
         st.plotly_chart(fig_hm, use_container_width=True)
 
@@ -288,9 +288,9 @@ with tab3:
     st.dataframe(patch2_df, use_container_width=True, hide_index=True)
 
 with tab4:
-    st.subheader("Perubahan Vertikal (MLB vs. AAA) Sebelum TJS")
+    st.subheader("Vertical Deviation (MLB vs. AAA) Preceding TJS")
     pitch_choice = st.selectbox(
-        "Pilih Jenis Lemparan (Pitch Type)",
+        "Choose Pitch Type",
         ["CH (Changeup)", "SI (Sinker)", "FF (Four-Seam Fastball)"],
     )
 
@@ -300,15 +300,15 @@ with tab4:
     if pitch_choice.startswith("CH"):
         mlb_y = 0.03 * np.sin(days_axis / 140) - 0.03 * (1 - days_axis / 1280) + rng.normal(0, 0.025, len(days_axis))
         aaa_y = rng.normal(0.01, 0.11, len(days_axis))
-        title_txt = "Perubahan Vertikal (CH) (MLB vs AAA)"
+        title_txt = "Vertical Deviation (CH) (MLB vs AAA)"
     elif pitch_choice.startswith("SI"):
         mlb_y = 0.01 * np.cos(days_axis / 180) - 0.02 * (1 - days_axis / 1280) + rng.normal(0, 0.025, len(days_axis))
         aaa_y = rng.normal(0.0, 0.09, len(days_axis))
-        title_txt = "Perubahan Vertikal (SI) (MLB vs AAA)"
+        title_txt = "Vertical Deviation (SI) (MLB vs AAA)"
     else:
         mlb_y = 0.015 * np.sin(days_axis / 120) + rng.normal(0, 0.03, len(days_axis))
         aaa_y = rng.normal(-0.01, 0.08, len(days_axis))
-        title_txt = "Perubahan Vertikal (FF) (MLB vs AAA)"
+        title_txt = "Vertical Deviation (FF) (MLB vs AAA)"
 
     fig_hol = go.Figure()
     fig_hol.add_trace(
